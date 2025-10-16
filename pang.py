@@ -25,6 +25,8 @@ YTDL_OPTS_SINGLE = {
     "noplaylist": True,
     "default_search": "auto",
     "source_address": "0.0.0.0",
+    "retries": 3,
+    "socket_timeout": 20,
 }
 
 YTDL_OPTS_PLAYLIST = {
@@ -34,6 +36,8 @@ YTDL_OPTS_PLAYLIST = {
     "extract_flat": "in_playlist",
     "default_search": "auto",
     "source_address": "0.0.0.0",
+    "retries": 3,
+    "socket_timeout": 20,
 }
 
 
@@ -46,7 +50,7 @@ class Track:
     title: str
     webpage_url: str
     duration: Optional[int]
-    requester: Optional[str] = None
+    requester: Optional[int] = None  # Discord user ID
 
 
 class MusicPlayer:
@@ -74,7 +78,7 @@ class MusicPlayer:
         if self._player_task is None or self._player_task.done():
             self._player_task = self.bot.loop.create_task(self._player_loop())
 
-    async def enqueue_query(self, query: str, requester: Optional[str] = None) -> Track:
+    async def enqueue_query(self, query: str, requester: Optional[int] = None) -> Track:
         info = await self._extract_single(query)
         track = Track(
             title=info.get("title") or "Unknown",
@@ -86,10 +90,10 @@ class MusicPlayer:
         self.ensure_player()
         return track
 
-    async def enqueue_playlist(self, url: str, requester: Optional[str] = None) -> List[Track]:
-        entries = await self._extract_playlist_entries(url)
+    async def enqueue_playlist(self, url: str, requester: Optional[int] = None, limit: int = 50) -> List[Track]:
+        entries = await self._extract_playlist_entries(url, limit=limit)
         tracks: List[Track] = []
-        for e in entries:
+        for e in entries[: max(0, int(limit)) or 0]:
             webpage_url = e.get("webpage_url") or e.get("url")
             if not webpage_url:
                 vid = e.get("id")
@@ -212,11 +216,14 @@ class MusicPlayer:
             return first
         return info
 
-    async def _extract_playlist_entries(self, url: str) -> List[dict]:
+    async def _extract_playlist_entries(self, url: str, limit: Optional[int] = None) -> List[dict]:
         loop = asyncio.get_running_loop()
 
         def _work():
-            with yt_dlp.YoutubeDL(YTDL_OPTS_PLAYLIST) as ydl:
+            opts = dict(YTDL_OPTS_PLAYLIST)
+            if limit and limit > 0:
+                opts["playlistend"] = int(limit)
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=False)
 
         info = await loop.run_in_executor(None, _work)
@@ -243,4 +250,3 @@ def get_player(bot: commands.Bot, guild: discord.Guild) -> MusicPlayer:
         player = MusicPlayer(bot, guild)
         _players[guild.id] = player
     return player
-

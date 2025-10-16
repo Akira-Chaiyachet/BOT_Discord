@@ -1,5 +1,4 @@
 import os
-import asyncio
 from typing import Optional
 
 import discord
@@ -35,53 +34,112 @@ def ensure_author_in_voice(ctx: commands.Context) -> Optional[discord.VoiceChann
     return ctx.author.voice.channel
 
 
+async def notify_user(
+    ctx: commands.Context,
+    content: Optional[str] = None,
+    *,
+    embed: Optional[discord.Embed] = None,
+    reaction: Optional[str] = None,
+    fallback_delete_after: float = 10.0,
+):
+    """DM-only notification; falls back to short-lived channel message."""
+    sent_dm = False
+    try:
+        if content or embed:
+            await ctx.author.send(content=content, embed=embed)
+            sent_dm = True
+    except Exception:
+        pass
+
+    if not sent_dm and (content or embed):
+        try:
+            await ctx.reply(content=content, embed=embed, delete_after=fallback_delete_after)
+        except Exception:
+            pass
+
+    if reaction:
+        try:
+            await ctx.message.add_reaction(reaction)
+        except Exception:
+            pass
+
+
 @bot.command(name="h", aliases=["help", "คำสั่ง"])  # .h, .help, .คำสั่ง
 async def help_cmd(ctx: commands.Context):
     lines = [
         "รายการคำสั่ง:",
         ".h, .คำสั่ง - ดูคำสั่ง",
         ".p, .play <ลิงก์/ชื่อเพลง> - เล่นเพลงหรือเพิ่มเข้าคิว",
-        ".pl, .playlist <ลิงก์เพลย์ลิสต์> - เพิ่มทั้งเพลย์ลิสต์",
+        ".pl, .playlist <ลิงก์เพลย์ลิสต์> - เพิ่มเพลย์ลิสต์ (สูงสุด 50 เพลง)",
         ".q, .queue - ดูคิวเพลง",
         ".s, .skip - ข้ามเพลง",
         ".c, .clear - ลบคิวทั้งหมดและหยุดเพลง",
         ".l, .leave - ให้บอทออกจากห้องเสียง",
         ".pu, .pause - หยุดชั่วคราว",
         ".r, .resume - เล่นต่อ",
+        "หมายเหตุ: บอทจะ DM แจ้งเฉพาะคุณเพื่อลดการรบกวนคนอื่น",
     ]
-    await ctx.reply("\n".join(lines))
+    await notify_user(ctx, "\n".join(lines), reaction="📬")
 
 
 @bot.command(name="p", aliases=["play"])  # .p <query>
 async def play_cmd(ctx: commands.Context, *, query: Optional[str] = None):
     if not query:
-        return await ctx.reply("โปรดระบุลิงก์หรือชื่อเพลง เช่น .p ลาลาลา")
+        return await notify_user(ctx, "โปรดระบุลิงก์หรือชื่อเพลง เช่น .p ลาลาลา", reaction="⚠️")
 
     channel = ensure_author_in_voice(ctx)
     if not channel:
-        return await ctx.reply("คุณต้องอยู่ในห้องเสียงก่อนนะ")
+        return await notify_user(ctx, "คุณต้องอยู่ในห้องเสียงก่อนนะ", reaction="⚠️")
 
     player = get_player(bot, ctx.guild)
     await player.connect(channel)
-    track = await player.enqueue_query(query, requester=str(ctx.author))
-    await ctx.reply(f"เพิ่มเข้า คิว: {track.title}")
+    track = await player.enqueue_query(query, requester=ctx.author.id)
+
+    items = list(player.queue._queue)  # snapshot of queue after enqueue
+    now = player.current
+    next_item = None
+    if now:
+        if items:
+            next_item = items[0]
+    else:
+        if len(items) >= 2:
+            next_item = items[1]
+
+    embed = discord.Embed(title="เพิ่มเพลงเข้าคิวแล้ว", color=0x2ecc71)
+    embed.add_field(name="เพลง", value=track.title, inline=False)
+    if now:
+        embed.add_field(name="กำลังเล่น", value=now.title, inline=False)
+    if next_item:
+        embed.add_field(name="ถัดไป", value=next_item.title, inline=False)
+    await notify_user(ctx, embed=embed, reaction="📩")
 
 
 @bot.command(name="pl", aliases=["playlist"])  # .pl <playlist_url>
 async def playlist_cmd(ctx: commands.Context, *, url: Optional[str] = None):
     if not url or not looks_like_url(url):
-        return await ctx.reply("โปรดใส่ลิงก์เพลย์ลิสต์ เช่น .pl https://youtube.com/...")
+        return await notify_user(ctx, "โปรดใส่ลิงก์เพลย์ลิสต์ เช่น .pl https://youtube.com/...", reaction="⚠️")
 
     channel = ensure_author_in_voice(ctx)
     if not channel:
-        return await ctx.reply("คุณต้องอยู่ในห้องเสียงก่อนนะ")
+        return await notify_user(ctx, "คุณต้องอยู่ในห้องเสียงก่อนนะ", reaction="⚠️")
 
     player = get_player(bot, ctx.guild)
     await player.connect(channel)
 
-    msg = await ctx.reply("กำลังเพิ่มเพลย์ลิสต์ โปรดรอสักครู่...")
-    tracks = await player.enqueue_playlist(url, requester=str(ctx.author))
-    await msg.edit(content=f"เพิ่มเพลย์ลิสต์แล้วทั้งหมด {len(tracks)} เพลง")
+    tracks = await player.enqueue_playlist(url, requester=ctx.author.id, limit=50)
+
+    now = player.current
+    try:
+        next_item = player.queue._queue[0]  # type: ignore[index]
+    except Exception:
+        next_item = None
+
+    embed = discord.Embed(title="เพิ่มเพลย์ลิสต์แล้ว", description=f"ทั้งหมด {len(tracks)} เพลง (จำกัด 50)", color=0x3498db)
+    if now:
+        embed.add_field(name="กำลังเล่น", value=now.title, inline=False)
+    if next_item:
+        embed.add_field(name="ถัดไป", value=next_item.title, inline=False)
+    await notify_user(ctx, embed=embed, reaction="📩")
 
 
 @bot.command(name="q", aliases=["queue"])  # .q
@@ -90,7 +148,7 @@ async def queue_cmd(ctx: commands.Context):
     items = list(player.queue._queue)  # type: ignore[attr-defined]
 
     if player.current is None and not items:
-        return await ctx.reply("ตอนนี้ไม่มีเพลงในคิว")
+        return await notify_user(ctx, "ตอนนี้ไม่มีเพลงในคิว", reaction="ℹ️")
 
     lines = []
     if player.current:
@@ -101,48 +159,48 @@ async def queue_cmd(ctx: commands.Context):
             lines.append(f"{i}. {t.title}")
         if len(items) > 10:
             lines.append(f"...และอีก {len(items) - 10} เพลง")
-    await ctx.reply("\n".join(lines))
+    await notify_user(ctx, "\n".join(lines), reaction="📬")
 
 
 @bot.command(name="s", aliases=["skip"])  # .s
 async def skip_cmd(ctx: commands.Context):
     player = get_player(bot, ctx.guild)
     if await player.skip():
-        await ctx.reply("ข้ามเพลงแล้ว")
+        await notify_user(ctx, "ข้ามเพลงแล้ว", reaction="⏭️")
     else:
-        await ctx.reply("ไม่มีเพลงที่กำลังเล่นอยู่")
+        await notify_user(ctx, "ไม่มีเพลงที่กำลังเล่นอยู่", reaction="⚠️")
 
 
 @bot.command(name="c", aliases=["clear"])  # .c
 async def clear_cmd(ctx: commands.Context):
     player = get_player(bot, ctx.guild)
     n = await player.clear()
-    await ctx.reply(f"ลบคิวแล้ว {n} เพลง และหยุดการเล่น")
+    await notify_user(ctx, f"ลบคิวแล้ว {n} เพลง และหยุดการเล่น", reaction="🗑️")
 
 
 @bot.command(name="l", aliases=["leave"])  # .l
 async def leave_cmd(ctx: commands.Context):
     player = get_player(bot, ctx.guild)
     await player.stop_and_disconnect()
-    await ctx.reply("ออกจากห้องเสียงแล้ว")
+    await notify_user(ctx, "ออกจากห้องเสียงแล้ว", reaction="👋")
 
 
 @bot.command(name="pu", aliases=["pause"])  # .pu
 async def pause_cmd(ctx: commands.Context):
     player = get_player(bot, ctx.guild)
     if await player.pause():
-        await ctx.reply("หยุดเล่นชั่วคราว")
+        await notify_user(ctx, "หยุดเล่นชั่วคราว", reaction="⏸️")
     else:
-        await ctx.reply("ไม่มีการเล่นอยู่หรือหยุดไม่ได้")
+        await notify_user(ctx, "ไม่มีการเล่นอยู่หรือหยุดไม่ได้", reaction="⚠️")
 
 
 @bot.command(name="r", aliases=["resume"])  # .r
 async def resume_cmd(ctx: commands.Context):
     player = get_player(bot, ctx.guild)
     if await player.resume():
-        await ctx.reply("เล่นต่อแล้ว")
+        await notify_user(ctx, "เล่นต่อแล้ว", reaction="▶️")
     else:
-        await ctx.reply("ไม่มีเพลงที่หยุดไว้")
+        await notify_user(ctx, "ไม่มีเพลงที่หยุดไว้", reaction="⚠️")
 
 
 def main():
@@ -153,4 +211,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

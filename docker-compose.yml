@@ -1,0 +1,15 @@
+version: "3.8"
+
+services:
+  discord-bot:
+    build: .
+    container_name: discord-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Uncomment to live-mount your code during development (no rebuild on edits)
+    # volumes:
+    #   - ./:/app:ro
+
