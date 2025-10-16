@@ -19,26 +19,50 @@ def looks_like_url(text: str) -> bool:
 
 
 # yt-dlp configurations
-YTDL_OPTS_SINGLE = {
+BASE_YTDL_OPTS = {
     "format": "bestaudio/best",
     "quiet": True,
-    "noplaylist": True,
     "default_search": "auto",
     "source_address": "0.0.0.0",
     "retries": 3,
     "socket_timeout": 20,
+    # Prefer web client to reduce oddities
+    "extractor_args": {
+        "youtube": {
+            "player_client": ["web"],
+        }
+    },
 }
 
-YTDL_OPTS_PLAYLIST = {
-    "format": "bestaudio/best",
-    "quiet": True,
-    "noplaylist": False,
-    "extract_flat": "in_playlist",
-    "default_search": "auto",
-    "source_address": "0.0.0.0",
-    "retries": 3,
-    "socket_timeout": 20,
-}
+
+def _cookie_opts() -> dict:
+    opts: dict = {}
+    cookie_file = os.getenv("YTDLP_COOKIES_FILE")
+    browser = os.getenv("YTDLP_COOKIES_BROWSER")
+    if cookie_file and os.path.exists(cookie_file):
+        opts["cookiefile"] = cookie_file
+    elif browser:
+        parts = [p for p in browser.split(":") if p]
+        if len(parts) >= 2:
+            opts["cookiesfrombrowser"] = (parts[0], parts[1])
+        elif len(parts) == 1:
+            opts["cookiesfrombrowser"] = (parts[0],)
+    return opts
+
+
+def _build_ytdl_opts(*, playlist: bool, limit: Optional[int] = None, extract_flat: Optional[str] = None) -> dict:
+    opts = dict(BASE_YTDL_OPTS)
+    if playlist:
+        opts["noplaylist"] = False
+        if extract_flat:
+            opts["extract_flat"] = extract_flat
+        if limit and limit > 0:
+            opts["playlistend"] = int(limit)
+    else:
+        opts["noplaylist"] = True
+    # Merge cookie options
+    opts.update(_cookie_opts())
+    return opts
 
 
 FFMPEG_BEFORE_OPTS = "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
@@ -201,7 +225,8 @@ class MusicPlayer:
         loop = asyncio.get_running_loop()
 
         def _work():
-            with yt_dlp.YoutubeDL(YTDL_OPTS_SINGLE) as ydl:
+            opts = _build_ytdl_opts(playlist=False)
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(query, download=False)
 
         info = await loop.run_in_executor(None, _work)
@@ -220,9 +245,7 @@ class MusicPlayer:
         loop = asyncio.get_running_loop()
 
         def _work():
-            opts = dict(YTDL_OPTS_PLAYLIST)
-            if limit and limit > 0:
-                opts["playlistend"] = int(limit)
+            opts = _build_ytdl_opts(playlist=True, limit=limit, extract_flat="in_playlist")
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=False)
 

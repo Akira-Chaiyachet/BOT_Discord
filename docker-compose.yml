@@ -12,4 +12,5 @@ services:
     # Uncomment to live-mount your code during development (no rebuild on edits)
     # volumes:
     #   - ./:/app:ro
+    #   - ./cookies.txt:/app/cookies.txt:ro  # optional: pass YouTube cookies
 

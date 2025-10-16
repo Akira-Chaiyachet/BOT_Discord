@@ -93,7 +93,20 @@ async def play_cmd(ctx: commands.Context, *, query: Optional[str] = None):
 
     player = get_player(bot, ctx.guild)
     await player.connect(channel)
-    track = await player.enqueue_query(query, requester=ctx.author.id)
+    try:
+        track = await player.enqueue_query(query, requester=ctx.author.id)
+    except Exception as e:
+        msg = str(e)
+        if "Sign in to confirm you're not a bot" in msg or "Sign in to confirm you’re not a bot" in msg:
+            hint = (
+                "YouTube ขอให้ยืนยันตัวตน/ล็อกอิน ทำให้ดึงเสียงไม่ได้.\n"
+                "ตั้งค่าอย่างใดอย่างหนึ่งใน .env แล้วรันใหม่:\n"
+                "- YTDLP_COOKIES_FILE=/app/cookies.txt (mount ไฟล์ cookies ของ YouTube)\n"
+                "- หรือ YTDLP_COOKIES_BROWSER=chrome:Default (ให้ yt-dlp ดึงคุกกี้จากเบราว์เซอร์ในเครื่องโฮสต์)\n"
+                "ดูวิธีส่ง cookies: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
+            )
+            return await notify_user(ctx, hint, reaction="⚠️")
+        return await notify_user(ctx, f"เกิดข้อผิดพลาดจาก yt-dlp: {msg}", reaction="⚠️")
 
     items = list(player.queue._queue)  # snapshot of queue after enqueue
     now = player.current
@@ -125,8 +138,20 @@ async def playlist_cmd(ctx: commands.Context, *, url: Optional[str] = None):
 
     player = get_player(bot, ctx.guild)
     await player.connect(channel)
-
-    tracks = await player.enqueue_playlist(url, requester=ctx.author.id, limit=50)
+    try:
+        tracks = await player.enqueue_playlist(url, requester=ctx.author.id, limit=50)
+    except Exception as e:
+        msg = str(e)
+        if "Sign in to confirm you're not a bot" in msg or "Sign in to confirm you’re not a bot" in msg:
+            hint = (
+                "YouTube ขอให้ยืนยันตัวตน/ล็อกอิน ทำให้ดึงเพลย์ลิสต์ไม่ได้.\n"
+                "ตั้งค่าอย่างใดอย่างหนึ่งใน .env:\n"
+                "- YTDLP_COOKIES_FILE=/app/cookies.txt (mount ไฟล์ cookies)\n"
+                "- หรือ YTDLP_COOKIES_BROWSER=chrome:Default\n"
+                "คู่มือ: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
+            )
+            return await notify_user(ctx, hint, reaction="⚠️")
+        return await notify_user(ctx, f"เกิดข้อผิดพลาดจาก yt-dlp: {msg}", reaction="⚠️")
 
     now = player.current
     try:

@@ -1,0 +1,16 @@
+services:
+  - type: worker
+    name: discord-bot
+    env: docker
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    plan: starter
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      # Optional cookies for yt-dlp
+      - key: YTDLP_COOKIES_FILE
+        sync: false
+      - key: YTDLP_COOKIES_BROWSER
+        sync: false
+
