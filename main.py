@@ -5,7 +5,7 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
-from pang import get_player, looks_like_url
+from pang import get_player, looks_like_url, cookie_status
 
 
 load_dotenv()
@@ -228,6 +228,21 @@ async def resume_cmd(ctx: commands.Context):
         await notify_user(ctx, "เล่นต่อแล้ว", reaction="▶️")
     else:
         await notify_user(ctx, "ไม่มีเพลงที่หยุดไว้", reaction="⚠️")
+
+
+@bot.command(name="diag")
+async def diag_cmd(ctx: commands.Context):
+    """แสดงสถานะ cookies ของ yt-dlp และ intents แบบย่อ (DM เท่านั้น)."""
+    cs = cookie_status()
+    lines = [
+        f"yt-dlp cookies method: {cs.get('method')}",
+    ]
+    if cs.get("file"):
+        lines.append(f"cookies file path: {cs.get('file')}")
+    if cs.get("browser"):
+        lines.append(f"cookies browser: {cs.get('browser')}")
+    lines.append(f"message_content intent: {bot.intents.message_content}")
+    await notify_user(ctx, "\n".join(lines), reaction="🧪")
 
 
 def main():

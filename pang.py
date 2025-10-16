@@ -1,6 +1,7 @@
 import asyncio
 import os
 import re
+import base64
 from dataclasses import dataclass
 from typing import Optional, List, Dict
 
@@ -38,6 +39,7 @@ BASE_YTDL_OPTS = {
 def _cookie_opts() -> dict:
     opts: dict = {}
     cookie_file = os.getenv("YTDLP_COOKIES_FILE")
+    cookies_b64 = os.getenv("YTDLP_COOKIES_B64")
     cookies_text = os.getenv("YTDLP_COOKIES_TEXT")
     browser = os.getenv("YTDLP_COOKIES_BROWSER")
 
@@ -46,25 +48,71 @@ def _cookie_opts() -> dict:
         opts["cookiefile"] = cookie_file
         return opts
 
-    # 2) Cookies provided directly as env text (best for Render secrets)
+    # 2) Cookies provided as base64-encoded text (best for Render; preserves newlines)
+    if cookies_b64:
+        target_path = os.getenv("YTDLP_COOKIES_TEXT_PATH", "/tmp/yt_cookies.txt")
+        try:
+            data = base64.b64decode(cookies_b64)
+            with open(target_path, "wb") as f:
+                f.write(data)
+            opts["cookiefile"] = target_path
+            if os.getenv("YTDLP_DEBUG") in ("1", "true", "True"):
+                print(f"yt-dlp cookies: using B64 -> {target_path}")
+            return opts
+        except Exception as e:
+            print(f"Failed to decode YTDLP_COOKIES_B64: {e}")
+
+    # 3) Cookies provided directly as env text (Render secrets allow multiline)
     if cookies_text:
         target_path = os.getenv("YTDLP_COOKIES_TEXT_PATH", "/tmp/yt_cookies.txt")
         try:
             with open(target_path, "w", encoding="utf-8") as f:
                 f.write(cookies_text)
             opts["cookiefile"] = target_path
+            if os.getenv("YTDLP_DEBUG") in ("1", "true", "True"):
+                print(f"yt-dlp cookies: using TEXT -> {target_path}")
             return opts
         except Exception as e:
             print(f"Failed to write cookies text to file: {e}")
 
-    # 3) Read directly from a local browser profile (dev-only; not for cloud)
+    # 4) Read directly from a local browser profile (dev-only; not for cloud)
     if browser:
         parts = [p for p in browser.split(":") if p]
         if len(parts) >= 2:
             opts["cookiesfrombrowser"] = (parts[0], parts[1])
         elif len(parts) == 1:
             opts["cookiesfrombrowser"] = (parts[0],)
+        if os.getenv("YTDLP_DEBUG") in ("1", "true", "True"):
+            print(f"yt-dlp cookies: using BROWSER -> {opts.get('cookiesfrombrowser')}")
     return opts
+
+
+def cookie_status() -> dict:
+    """Return a small status dict about cookie configuration for diagnostics."""
+    status = {
+        "method": "none",
+        "file": None,
+        "browser": None,
+    }
+    cookie_file = os.getenv("YTDLP_COOKIES_FILE")
+    if cookie_file and os.path.exists(cookie_file):
+        status["method"] = "file"
+        status["file"] = cookie_file
+        return status
+    if os.getenv("YTDLP_COOKIES_B64"):
+        status["method"] = "b64"
+        status["file"] = os.getenv("YTDLP_COOKIES_TEXT_PATH", "/tmp/yt_cookies.txt")
+        return status
+    if os.getenv("YTDLP_COOKIES_TEXT"):
+        status["method"] = "text"
+        status["file"] = os.getenv("YTDLP_COOKIES_TEXT_PATH", "/tmp/yt_cookies.txt")
+        return status
+    browser = os.getenv("YTDLP_COOKIES_BROWSER")
+    if browser:
+        status["method"] = "browser"
+        status["browser"] = browser
+        return status
+    return status
 
 
 def _build_ytdl_opts(*, playlist: bool, limit: Optional[int] = None, extract_flat: Optional[str] = None) -> dict:
