@@ -101,8 +101,9 @@ async def play_cmd(ctx: commands.Context, *, query: Optional[str] = None):
             hint = (
                 "YouTube ขอให้ยืนยันตัวตน/ล็อกอิน ทำให้ดึงเสียงไม่ได้.\n"
                 "ตั้งค่าอย่างใดอย่างหนึ่งใน .env แล้วรันใหม่:\n"
-                "- YTDLP_COOKIES_FILE=/app/cookies.txt (mount ไฟล์ cookies ของ YouTube)\n"
-                "- หรือ YTDLP_COOKIES_BROWSER=chrome:Default (ให้ yt-dlp ดึงคุกกี้จากเบราว์เซอร์ในเครื่องโฮสต์)\n"
+                "- YTDLP_COOKIES_TEXT=<เนื้อหา cookies แบบ Netscape> (Render แนะนำ)\n"
+                "- หรือ YTDLP_COOKIES_FILE=/app/cookies.txt (mount ไฟล์ cookies)\n"
+                "- หรือ YTDLP_COOKIES_BROWSER=chrome:Default (ใช้เฉพาะตอน dev ในเครื่อง)\n"
                 "ดูวิธีส่ง cookies: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
             )
             return await notify_user(ctx, hint, reaction="⚠️")
@@ -146,8 +147,9 @@ async def playlist_cmd(ctx: commands.Context, *, url: Optional[str] = None):
             hint = (
                 "YouTube ขอให้ยืนยันตัวตน/ล็อกอิน ทำให้ดึงเพลย์ลิสต์ไม่ได้.\n"
                 "ตั้งค่าอย่างใดอย่างหนึ่งใน .env:\n"
-                "- YTDLP_COOKIES_FILE=/app/cookies.txt (mount ไฟล์ cookies)\n"
-                "- หรือ YTDLP_COOKIES_BROWSER=chrome:Default\n"
+                "- YTDLP_COOKIES_TEXT=<เนื้อหา cookies แบบ Netscape> (Render แนะนำ)\n"
+                "- หรือ YTDLP_COOKIES_FILE=/app/cookies.txt (mount ไฟล์ cookies)\n"
+                "- หรือ YTDLP_COOKIES_BROWSER=chrome:Default (dev เท่านั้น)\n"
                 "คู่มือ: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
             )
             return await notify_user(ctx, hint, reaction="⚠️")

@@ -38,10 +38,27 @@ BASE_YTDL_OPTS = {
 def _cookie_opts() -> dict:
     opts: dict = {}
     cookie_file = os.getenv("YTDLP_COOKIES_FILE")
+    cookies_text = os.getenv("YTDLP_COOKIES_TEXT")
     browser = os.getenv("YTDLP_COOKIES_BROWSER")
+
+    # 1) Explicit cookie file path
     if cookie_file and os.path.exists(cookie_file):
         opts["cookiefile"] = cookie_file
-    elif browser:
+        return opts
+
+    # 2) Cookies provided directly as env text (best for Render secrets)
+    if cookies_text:
+        target_path = os.getenv("YTDLP_COOKIES_TEXT_PATH", "/tmp/yt_cookies.txt")
+        try:
+            with open(target_path, "w", encoding="utf-8") as f:
+                f.write(cookies_text)
+            opts["cookiefile"] = target_path
+            return opts
+        except Exception as e:
+            print(f"Failed to write cookies text to file: {e}")
+
+    # 3) Read directly from a local browser profile (dev-only; not for cloud)
+    if browser:
         parts = [p for p in browser.split(":") if p]
         if len(parts) >= 2:
             opts["cookiesfrombrowser"] = (parts[0], parts[1])
